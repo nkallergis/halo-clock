@@ -14,7 +14,8 @@ import android.os.SystemClock
  * The time and date tick by themselves in the launcher. Only the battery and the wallpaper colors
  * need refreshing, which happens on an inexact alarm that never wakes a sleeping phone: if one is
  * missed during sleep, Android delivers it when the phone next wakes up. The system also refreshes
- * every 30 minutes (updatePeriodMillis), after a reboot and after an app update.
+ * every 30 minutes (updatePeriodMillis), after a reboot and after an app update. While charging,
+ * [ChargingJob] keeps it current.
  */
 class HaloWidget : AppWidgetProvider() {
 
@@ -28,8 +29,10 @@ class HaloWidget : AppWidgetProvider() {
         context: Context, manager: AppWidgetManager, id: Int, options: Bundle,
     ) = refresh(context)
 
-    override fun onDisabled(context: Context) =
+    override fun onDisabled(context: Context) {
         context.getSystemService(AlarmManager::class.java).cancel(refreshIntent(context))
+        ChargingJob.cancel(context)
+    }
 
     companion object {
         private const val ACTION_REFRESH = "io.github.nkallergis.haloclock.REFRESH"
@@ -55,6 +58,7 @@ class HaloWidget : AppWidgetProvider() {
                 AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + INTERVAL, INTERVAL,
                 refreshIntent(context),
             )
+            if (battery.charging) ChargingJob.ensureScheduled(context)
         }
 
         /** The widget's size in portrait is its min width by its max height. */

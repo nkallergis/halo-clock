@@ -1,0 +1,6 @@
+<!-- The double zigzag that Xiaomi phones show for quick charging. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M14.6,2L13.5,7.1h4.3L13.5,12.9h3.6L9.6,22 10.6,16.9H6.3L11.2,11.1H7z" />
+</vector>

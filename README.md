@@ -13,6 +13,8 @@ and allow installing from that source when asked.
 - Open the app to style the widget. The preview sits on your real wallpaper. All widgets share one style.
 - Pick colors from your wallpaper's most prominent ones, with a magnifier over a screenshot of your home
   screen, with sliders or as a hex code.
+- A bolt shows while charging, and a double bolt while quick charging. It sits next to the percentage, or on
+  the ring at 12 o'clock if you hide the percentage.
 - Tap the widget to open your alarms.
 - Give the ring a glow, from none to strong.
 - The ring changes to a warning color at a battery level you choose.
@@ -29,7 +31,7 @@ and allow installing from that source when asked.
 
 The time and date tick by themselves in the launcher, so they stay exact with no background work.
 Battery level and wallpaper colors refresh about every 10 to 20 minutes while the phone is awake,
-and whenever you tap the widget or leave the settings screen. There is no permanent notification.
+and whenever you tap the widget or leave the settings screen. While charging, the level stays current. There is no permanent notification.
 
 Fonts are limited to those built into Android, because launchers won't load fonts from other apps.
 

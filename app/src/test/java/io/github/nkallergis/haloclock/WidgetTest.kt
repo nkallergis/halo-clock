@@ -3,6 +3,7 @@ package io.github.nkallergis.haloclock
 import android.app.WallpaperColors
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -219,6 +220,50 @@ class WidgetTest {
         assertEquals(Color.RED, view.color)
     }
 
+    @Test fun `bolt moves to 12 o'clock when the percentage is hidden`() {
+        val style = Style(battery = TextStyle(show = false, size = 9f, color = Color.GREEN))
+        val palette = Palette.resolve(style, wallpapers.getValue("night"))
+        for (icon in listOf(R.drawable.ic_bolt, R.drawable.ic_bolt_double)) for (glow in listOf(0, 100)) {
+            val s = style.copy(glow = glow)
+            val with = WidgetRenderer.ring(400, s, palette, 60, context.getDrawable(icon))
+            val without = WidgetRenderer.ring(400, s, palette, 60)
+            val green = (0 until 400).flatMap { x -> (0 until 400).map { x to it } }
+                .filter { (x, y) -> with.getPixel(x, y) == Color.GREEN }
+            assertTrue(green.isNotEmpty() && green.all { (x, y) -> x in 160..240 && y in 1..70 })
+            // Away from the bolt, plugging in changes nothing, apart from rounding when layers are combined.
+            for (y in 80 until 400) for (x in 0 until 400) {
+                val (a, b) = without.getPixel(x, y) to with.getPixel(x, y)
+                for (shift in listOf(0, 8, 16, 24)) {
+                    assertTrue(Math.abs((a ushr shift and 0xFF) - (b ushr shift and 0xFF)) <= 6)
+                }
+            }
+        }
+    }
+
+    @Test fun `quick charging is recognized`() {
+        fun battery(plugged: Int, microamps: Int, microvolts: Int) = context.sendStickyBroadcast(
+            Intent(Intent.ACTION_BATTERY_CHANGED).putExtra("level", 50).putExtra("scale", 100)
+                .putExtra("plugged", plugged)
+                .putExtra("max_charging_current", microamps).putExtra("max_charging_voltage", microvolts),
+        )
+        fun xiaomi(type: Int) = context.sendStickyBroadcast(
+            Intent("miui.intent.action.ACTION_QUICK_CHARGE_TYPE").putExtra("miui.intent.extra.quick_charge_type", type),
+        )
+        battery(1, 2_000_000, 5_000_000)
+        assertEquals(Battery(50, charging = true, fast = false), Battery.read(context))
+        battery(1, 3_000_000, 9_000_000)
+        assertEquals(Battery(50, charging = true, fast = true), Battery.read(context))
+        battery(0, 3_000_000, 9_000_000)
+        assertEquals(Battery(50, charging = false, fast = false), Battery.read(context))
+        // Xiaomi's own signal decides where there is one.
+        battery(1, 500_000, 5_000_000)
+        xiaomi(1)
+        assertTrue(Battery.read(context).fast)
+        battery(1, 3_000_000, 9_000_000)
+        xiaomi(0)
+        assertTrue(!Battery.read(context).fast)
+    }
+
     @Test fun `hex codes`() {
         assertEquals(0xFF336699.toInt(), ColorDialog.parseHex("#336699", true))
         assertEquals(0x80336699.toInt(), ColorDialog.parseHex("80336699", true))
@@ -233,6 +278,11 @@ class WidgetTest {
         assertTrue(manager.getViewFor(id).findViewById<TextView>(R.id.battery).text.isNotEmpty())
         val alarms = shadowOf(context.getSystemService(android.app.AlarmManager::class.java))
         assertEquals(1, alarms.scheduledAlarms.size)
+        val jobs = context.getSystemService(android.app.job.JobScheduler::class.java)
+        assertTrue(jobs.allPendingJobs.isEmpty())
+        context.sendStickyBroadcast(Intent(Intent.ACTION_BATTERY_CHANGED).putExtra("level", 50).putExtra("plugged", 1))
+        HaloWidget.refresh(context)
+        assertEquals(1, jobs.allPendingJobs.size)
     }
 
     @Test fun screenshots() {
@@ -241,6 +291,13 @@ class WidgetTest {
         }
         save(inflate(Style(), wallpapers.getValue("ocean"), Battery(15, true)), wallpapers.getValue("ocean").dominant, "low")
         save(inflate(Style(), wallpapers.getValue("red"), Battery(15, false)), wallpapers.getValue("red").dominant, "low-red")
+        for ((n, b) in listOf("off" to Battery(70, false), "slow" to Battery(70, true), "fast" to Battery(70, true, true))) {
+            val w = wallpapers.getValue("ocean")
+            save(inflate(Style(), w, b), w.dominant, "bolt-text-$n")
+            val hidden = Style(battery = TextStyle(show = false, size = 9f))
+            save(inflate(hidden, w, b), w.dominant, "bolt-ring-$n")
+            save(inflate(hidden.copy(glow = 60), w, b), w.dominant, "bolt-glow-$n")
+        }
         for (glow in listOf(0, 25, 50, 100)) for (name in listOf("night", "ocean", "sand")) {
             val w = wallpapers.getValue(name)
             save(inflate(Style(glow = glow), w, Battery(if (name == "ocean") 15 else 70, false)), w.dominant, "glow-$name-$glow")
