@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Parcel
 import android.text.Spanned
 import android.text.style.TypefaceSpan
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
@@ -88,6 +89,20 @@ class WidgetTest {
         assertTrue(consumed(quarter(fromSix, right = true, top = false)))
     }
 
+    @Test fun `glow surrounds only the lit part and is never cut off`() {
+        val palette = Palette.resolve(Style(), wallpapers.getValue("night"))
+        val plain = WidgetRenderer.ring(400, Style(), palette, 50)
+        // At 50% the right half is lit. The ring's outer edge is 36 px in from each side.
+        val glowing = WidgetRenderer.ring(400, Style(glow = 100), palette, 50)
+        fun alpha(b: Bitmap, x: Int, y: Int) = Color.alpha(b.getPixel(x, y))
+        assertEquals(255, alpha(plain, 396, 200))
+        assertTrue(alpha(glowing, 372, 200) > 60)
+        assertEquals(0, alpha(glowing, 27, 200))
+        for (i in 0 until 400) {
+            for ((x, y) in listOf(i to 0, i to 399, 0 to i, 399 to i)) assertTrue(alpha(glowing, x, y) < 8)
+        }
+    }
+
     @Test fun `low color starts at the threshold`() {
         val palette = Palette.resolve(Style(), wallpapers.getValue("ocean"))
         // Just clockwise of 12 o'clock is always "remaining".
@@ -125,7 +140,36 @@ class WidgetTest {
         val w = Wallpaper.from(
             WallpaperColors(Color.valueOf(Color.DKGRAY), Color.valueOf(Color.BLUE), Color.valueOf(Color.WHITE)),
         )
-        assertEquals(Wallpaper(Color.DKGRAY, Color.BLUE), w)
+        assertEquals(Color.DKGRAY, w.dominant)
+        assertEquals(Color.BLUE, w.accent)
+        assertEquals(listOf(Color.DKGRAY, Color.BLUE, Color.WHITE), w.prominent)
+    }
+
+    @Test fun `prominent colors come from the whole wallpaper`() {
+        val stripes = listOf(
+            0xFFE53935, 0xFF1E88E5, 0xFF43A047, 0xFFFDD835, 0xFF8E24AA, 0xFFFFFFFF, 0xFF101010,
+        ).map { it.toInt() }
+        val bitmap = Bitmap.createBitmap(70, 70, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 70) for (y in 0 until 70) bitmap.setPixel(x, y, stripes[x / 10])
+        val found = Wallpaper.from(WallpaperColors.fromBitmap(bitmap)).prominent
+        for (stripe in stripes) assertTrue(
+            "${ColorDialog.toHex(stripe)} not in ${found.map(ColorDialog::toHex)}",
+            found.any {
+                maxOf(
+                    Math.abs(Color.red(it) - Color.red(stripe)), Math.abs(Color.green(it) - Color.green(stripe)),
+                    Math.abs(Color.blue(it) - Color.blue(stripe)),
+                ) <= 8
+            },
+        )
+        assertTrue(found.size <= 10)
+    }
+
+    @Test fun `prominent colors skip near duplicates`() {
+        val shades = (0..255).associate { Color.rgb(it, it, 255) to 1 }
+        val found = Wallpaper.prominent(listOf(Color.BLUE), shades)
+        assertEquals(Color.BLUE, found.first())
+        assertTrue(found.size in 5..10)
+        assertEquals(1, Wallpaper.prominent(listOf(Color.BLUE), mapOf(Color.BLUE to 9, Color.rgb(0, 0, 252) to 5)).size)
     }
 
     @Test fun `style survives saving`() {
@@ -134,7 +178,7 @@ class WidgetTest {
             time = TextStyle(show = false, color = 0x12345678, font = "Serif", weight = 700, size = 12.5f),
             leadingZero = false, date = TextStyle(color = -1, size = 5f), dateFormat = "EEE d/M",
             battery = TextStyle(show = false, size = 7f), percentSign = false, gap = 1f, showBolt = false,
-            showRing = false, remaining = 1, consumed = 2, low = 3, lowThreshold = 33, thickness = 4f,
+            showRing = false, remaining = 1, consumed = 2, low = 3, lowThreshold = 33, thickness = 4f, glow = 35,
             emptiesClockwise = true, startHour = 9, disc = 4, discOpacity = 77,
         )
         custom.save(context)
@@ -153,6 +197,26 @@ class WidgetTest {
         assertEquals("75%", view.findViewById<TextView>(R.id.battery).text.toString())
         assertEquals(View.VISIBLE, view.findViewById<View>(R.id.bolt).visibility)
         assertTrue(view.findViewById<TextClock>(R.id.date).text.matches(Regex("\\w{3}, \\w{3} \\d+")))
+    }
+
+    @Test fun `eyedropper returns the touched pixel`() {
+        // Half the view's size, so centered and scaled by 2, with 100 px bars above and below.
+        val image = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888)
+        image.eraseColor(Color.BLUE)
+        image.setPixel(30, 40, 0xFF123456.toInt())
+        image.setPixel(199, 299, Color.RED)
+        var reported = 0
+        val view = EyedropperView(context, image) { reported = it }
+        view.layout(0, 0, 400, 800)
+        fun touch(x: Float, y: Float) =
+            view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
+        assertEquals(Color.BLUE, reported)
+        touch(61f, 181f)
+        assertEquals(0xFF123456.toInt(), reported)
+        assertEquals(reported, view.color)
+        save(view, Color.DKGRAY, "eyedropper")
+        touch(5000f, 5000f)
+        assertEquals(Color.RED, view.color)
     }
 
     @Test fun `hex codes`() {
@@ -177,6 +241,10 @@ class WidgetTest {
         }
         save(inflate(Style(), wallpapers.getValue("ocean"), Battery(15, true)), wallpapers.getValue("ocean").dominant, "low")
         save(inflate(Style(), wallpapers.getValue("red"), Battery(15, false)), wallpapers.getValue("red").dominant, "low-red")
+        for (glow in listOf(0, 25, 50, 100)) for (name in listOf("night", "ocean", "sand")) {
+            val w = wallpapers.getValue(name)
+            save(inflate(Style(glow = glow), w, Battery(if (name == "ocean") 15 else 70, false)), w.dominant, "glow-$name-$glow")
+        }
         save(
             inflate(
                 Style(

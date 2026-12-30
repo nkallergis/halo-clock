@@ -11,12 +11,19 @@ and allow installing from that source when asked.
 ## Features
 
 - Open the app to style the widget. The preview sits on your real wallpaper. All widgets share one style.
+- Pick colors from your wallpaper's most prominent ones, with a magnifier over a screenshot of your home
+  screen, with sliders or as a hex code.
 - Tap the widget to open your alarms.
+- Give the ring a glow, from none to strong.
 - The ring changes to a warning color at a battery level you choose.
 
 ![Automatic colors on dark, sand and green wallpapers, and a custom style](docs/styles.png)
 
 <img src="docs/settings.png" width="320" alt="The settings screen, with a live preview above the style options">
+
+<img src="docs/glow.png" width="320" alt="The widget with a glowing ring">
+
+<img src="docs/colors.png" width="480" alt="The color picker with wallpaper colors, and the magnifier over a home screen screenshot">
 
 ## How it updates
 

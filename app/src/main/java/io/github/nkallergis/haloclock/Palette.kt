@@ -4,12 +4,19 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Color
+import android.os.Parcel
 import androidx.core.graphics.ColorUtils
 import kotlin.math.abs
 
-/** What we know about the wallpaper: its dominant color and its most colorful one. */
-data class Wallpaper(val dominant: Int, val accent: Int) {
+/**
+ * What we know about the wallpaper: its dominant color, its most colorful one, and its most prominent
+ * ones, which are empty if the wallpaper doesn't report any.
+ */
+data class Wallpaper(val dominant: Int, val accent: Int, val prominent: List<Int> = emptyList()) {
     companion object {
+        private const val MAX_PROMINENT = 10
+        private const val MIN_PROMINENT = 5
+
         fun read(context: Context): Wallpaper {
             val colors = runCatching {
                 WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
@@ -24,7 +31,49 @@ data class Wallpaper(val dominant: Int, val accent: Int) {
         fun from(colors: WallpaperColors): Wallpaper {
             val all = listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor)
                 .map { it.toArgb() }
-            return Wallpaper(all.first(), all.maxBy(::chroma))
+            return Wallpaper(all.first(), all.maxBy(::chroma), prominent(all, population(colors)))
+        }
+
+        /** [main] colors first, then the most common and colorful others, leaving out near-duplicates. */
+        fun prominent(main: List<Int>, population: Map<Int, Int>): List<Int> {
+            val ranked = main + population.entries
+                .sortedByDescending { (color, count) -> count * (32.0 + chroma(color)) }.map { it.key }
+            val result = mutableListOf<Int>()
+            // Wallpapers with few distinct colors get a second pass that accepts closer shades.
+            for ((distance, limit) in listOf(14.0 to MAX_PROMINENT, 6.0 to MIN_PROMINENT)) {
+                for (color in ranked) {
+                    if (result.size >= limit) break
+                    if (result.all { distance(it, color) >= distance }) result += color
+                }
+            }
+            return result
+        }
+
+        /**
+         * Every color Android found in the wallpaper, with how common it is. There is no public getter
+         * for these, but they are part of the parcel. Empty if a phone's parcel looks different.
+         */
+        private fun population(colors: WallpaperColors): Map<Int, Int> {
+            val parcel = Parcel.obtain()
+            return try {
+                colors.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                repeat(parcel.readInt().also { check(it in 1..256) }) { parcel.readInt() }
+                val count = parcel.readInt()
+                // What remains is a color and a count for each, and then the hints.
+                check(count >= 0 && parcel.dataAvail() == (count * 2 + 1) * Int.SIZE_BYTES)
+                (0 until count).associate { (parcel.readInt() or (0xFF shl 24)) to parcel.readInt() }
+            } catch (_: RuntimeException) {
+                emptyMap()
+            } finally {
+                parcel.recycle()
+            }
+        }
+
+        private fun distance(a: Int, b: Int): Double {
+            val labA = DoubleArray(3).also { ColorUtils.colorToLAB(a, it) }
+            val labB = DoubleArray(3).also { ColorUtils.colorToLAB(b, it) }
+            return ColorUtils.distanceEuclidean(labA, labB)
         }
 
         private fun chroma(color: Int) =

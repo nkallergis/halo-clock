@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.TypedValue.COMPLEX_UNIT_DIP
@@ -12,14 +13,20 @@ import android.widget.RemoteViews
 import kotlin.math.roundToInt
 
 object WidgetRenderer {
+    /** Room left around the ring for the strongest glow, as a fraction of the widget's size. */
+    private const val MAX_GLOW = 0.09f
 
-    /** [diameter] is the ring's outer diameter in dp. */
+    private fun glowMargin(style: Style) = if (style.showRing) MAX_GLOW * style.glow / 100 else 0f
+
+    /** [size] is the widget's width and height in dp. */
     fun build(
-        context: Context, style: Style, palette: Palette, battery: Battery, diameter: Float,
+        context: Context, style: Style, palette: Palette, battery: Battery, size: Float,
         opensAlarms: Boolean = true,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget)
         val density = context.resources.displayMetrics.density
+        // The text shrinks along with the ring when a glow needs room.
+        val diameter = size * (1 - 2 * glowMargin(style))
 
         fun text(id: Int, t: TextStyle, color: Int) {
             views.setTextColor(id, color)
@@ -54,7 +61,7 @@ object WidgetRenderer {
         views.setViewLayoutWidth(R.id.bolt, bolt, COMPLEX_UNIT_DIP)
         views.setViewLayoutHeight(R.id.bolt, bolt, COMPLEX_UNIT_DIP)
 
-        val px = (diameter * density).roundToInt().coerceIn(1, 1000)
+        val px = (size * density).roundToInt().coerceIn(1, 1000)
         views.setImageViewBitmap(R.id.ring, ring(px, style, palette, battery.percent))
 
         if (opensAlarms) views.setOnClickPendingIntent(
@@ -68,21 +75,22 @@ object WidgetRenderer {
         return views
     }
 
-    /** The disc and the ring, on a [size] px square bitmap. */
+    /** The disc, the ring and its glow, on a [size] px square bitmap. */
     fun ring(size: Int, style: Style, palette: Palette, percent: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val stroke = if (style.showRing) size * style.thickness / 100 else 0f
+        val margin = size * glowMargin(style)
+        val stroke = if (style.showRing) (size - 2 * margin) * style.thickness / 100 else 0f
         val center = size / 2f
 
         paint.color = palette.disc
-        canvas.drawCircle(center, center, center - stroke, paint)
+        canvas.drawCircle(center, center, center - margin - stroke, paint)
         if (!style.showRing) return bitmap
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = stroke
-        val edge = stroke / 2
+        val edge = margin + stroke / 2
         fun arc(color: Int, start: Float, sweep: Float) {
             paint.color = color
             canvas.drawArc(edge, edge, size - edge, size - edge, start, sweep, false, paint)
@@ -92,8 +100,18 @@ object WidgetRenderer {
         val start = style.startHour * 30f - 90f
         val gap = 360f * (100 - percent) / 100 * if (style.emptiesClockwise) 1 else -1
         val left = 360f * percent / 100 * if (style.emptiesClockwise) -1 else 1
+        val lit = if (percent <= style.lowThreshold) palette.low else palette.remaining
+        if (margin > 0) {
+            // A blur fades out completely at about 1.7 times its radius.
+            paint.maskFilter = BlurMaskFilter(margin / 1.7f, BlurMaskFilter.Blur.NORMAL)
+            // A thin line all but vanishes when blurred, so draw it twice and at least as wide as the blur.
+            paint.strokeWidth = maxOf(stroke, margin / 2)
+            repeat(2) { arc(lit, start, left) }
+            paint.maskFilter = null
+            paint.strokeWidth = stroke
+        }
         arc(palette.consumed, start, gap)
-        arc(if (percent <= style.lowThreshold) palette.low else palette.remaining, start, left)
+        arc(lit, start, left)
         return bitmap
     }
 }

@@ -33,6 +33,7 @@
     <string name="low_color">Low battery color</string>
     <string name="low_threshold">Low battery at</string>
     <string name="thickness">Thickness</string>
+    <string name="glow">Glow</string>
     <string name="direction">Empties</string>
     <string name="clockwise">Clockwise</string>
     <string name="anticlockwise">Anticlockwise</string>
@@ -43,6 +44,13 @@
     <string name="hue">Hue</string>
     <string name="saturation">Saturation</string>
     <string name="brightness">Brightness</string>
+    <string name="wallpaper_colors">From your wallpaper</string>
+    <string name="pick_from_image">Pick from a screenshot or image</string>
+    <string name="pick_help">To match your wallpaper, first take a screenshot of your home screen.</string>
+    <string name="eyedropper_hint">Drag over the image to pick a color</string>
+    <string name="other_image">Other image</string>
+    <string name="use_color">Use color</string>
+    <string name="image_error">Couldn\'t open that image</string>
     <string name="hex">Hex code</string>
     <string name="hex_error">Use RRGGBB or AARRGGBB</string>
 </resources>

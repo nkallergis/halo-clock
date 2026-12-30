@@ -31,6 +31,8 @@ data class Style(
     val low: Int? = null,
     val lowThreshold: Int = 20,
     val thickness: Float = 2.5f,
+    /** 0 (off) to 100. */
+    val glow: Int = 0,
     val emptiesClockwise: Boolean = false,
     val startHour: Int = 12,
 
@@ -61,6 +63,7 @@ data class Style(
         color("low", low)
         putInt("lowThreshold", lowThreshold)
         putFloat("thickness", thickness)
+        putInt("glow", glow)
         putBoolean("emptiesClockwise", emptiesClockwise)
         putInt("startHour", startHour)
         color("disc", disc)
@@ -102,6 +105,7 @@ data class Style(
                 low = color("low"),
                 lowThreshold = p.getInt("lowThreshold", d.lowThreshold),
                 thickness = p.getFloat("thickness", d.thickness),
+                glow = p.getInt("glow", d.glow),
                 emptiesClockwise = p.getBoolean("emptiesClockwise", d.emptiesClockwise),
                 startHour = p.getInt("startHour", d.startHour),
                 disc = color("disc"),

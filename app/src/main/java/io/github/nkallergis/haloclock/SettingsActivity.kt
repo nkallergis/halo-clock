@@ -2,7 +2,9 @@ package io.github.nkallergis.haloclock
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.view.Gravity
@@ -14,7 +16,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,6 +31,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.slider.TickVisibilityMode
 import java.util.Date
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 import com.google.android.material.R as M
 
@@ -38,6 +44,13 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var wallpaper: Wallpaper
     private var previewLevel: Int? = null
+
+    /** Kept so that several colors can be picked from the same image. */
+    private var image: Bitmap? = null
+    private var onPicked: ((Int) -> Unit)? = null
+    private val imagePicker = registerForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) openImage(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,6 +117,31 @@ class SettingsActivity : AppCompatActivity() {
         )
     }
 
+    private fun pickFromImage(picked: (Int) -> Unit) {
+        onPicked = picked
+        if (image == null) chooseImage() else showEyedropper()
+    }
+
+    private fun chooseImage() = imagePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+
+    private fun openImage(uri: Uri) = thread {
+        val decoded = runCatching { Eyedropper.decode(this, uri) }.getOrNull()
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            if (decoded == null) {
+                Toast.makeText(this, R.string.image_error, Toast.LENGTH_SHORT).show()
+            } else {
+                image = decoded
+                showEyedropper()
+            }
+        }
+    }
+
+    private fun showEyedropper() {
+        val picked = onPicked ?: return // The color dialog is gone, e.g. after a rotation.
+        Eyedropper.show(this, image ?: return, ::chooseImage, picked)
+    }
+
     private fun palette() = Palette.resolve(style, wallpaper)
 
     /** Recreates the option rows, for when a change affects which rows exist or what they say. */
@@ -146,6 +184,7 @@ class SettingsActivity : AppCompatActivity() {
             change(style.copy(lowThreshold = it.roundToInt()))
         }
         slider(R.string.thickness, style.thickness, 0.5f..10f, 0.5f) { change(style.copy(thickness = it)) }
+        slider(R.string.glow, style.glow.toFloat(), 0f..100f, 5f) { change(style.copy(glow = it.roundToInt())) }
         choice(R.string.direction, listOf(false, true), style.emptiesClockwise, {
             getString(if (it) R.string.clockwise else R.string.anticlockwise)
         }) { change(style.copy(emptiesClockwise = it)) }
@@ -269,7 +308,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         options.addView(row(getString(title), end).apply {
             clickable {
-                ColorDialog.show(this@SettingsActivity, title, shown(), alpha) { set(it); rebuild() }
+                ColorDialog.show(this@SettingsActivity, title, shown(), alpha, wallpaper.prominent, ::pickFromImage) { set(it); rebuild() }
             }
         })
     }

@@ -4,22 +4,37 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Space
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import kotlin.math.roundToInt
+import com.google.android.material.R as M
 
 /** Color picker: hue, saturation, brightness and opacity sliders kept in sync with a hex field. */
 object ColorDialog {
+    private const val SWATCHES_PER_ROW = 5
 
-    /** Calls [set] with the picked color, or null for "automatic". */
-    fun show(context: Context, title: Int, initial: Int, alpha: Boolean, set: (Int?) -> Unit) {
+    /**
+     * Calls [set] with the picked color, or null for "automatic". [suggestions] are offered as
+     * one-tap swatches. [pickFromImage] lets the user pick a
+     * color from an image and passes it to its argument.
+     */
+    fun show(
+        context: Context, title: Int, initial: Int, alpha: Boolean, suggestions: List<Int>,
+        pickFromImage: ((Int) -> Unit) -> Unit, set: (Int?) -> Unit,
+    ) {
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).roundToInt()
 
@@ -36,6 +51,39 @@ object ColorDialog {
             setPadding(dp(24), dp(16), dp(24), 0)
             addView(View(context).apply { background = swatch }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
         }
+        val swatches = suggestions.map { suggestion ->
+            View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(suggestion)
+                    setStroke(dp(1), MaterialColors.getColor(context, M.attr.colorOutline, Color.GRAY))
+                }
+                contentDescription = toHex(suggestion)
+                tag = suggestion
+            }
+        }
+        if (swatches.isNotEmpty()) {
+            content.addView(TextView(context).apply {
+                setText(R.string.wallpaper_colors)
+                setPadding(0, dp(12), 0, dp(4))
+            })
+            for (row in swatches.chunked(SWATCHES_PER_ROW)) {
+                content.addView(LinearLayout(context).apply {
+                    for (view in row) addView(FrameLayout(context).apply {
+                        addView(view, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
+                    }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                    // Keeps a short last row aligned with the one above.
+                    if (row.size < SWATCHES_PER_ROW) {
+                        addView(Space(context), LinearLayout.LayoutParams(0, 0, (SWATCHES_PER_ROW - row.size).toFloat()))
+                    }
+                })
+            }
+        }
+        val fromImage = MaterialButton(context, null, M.attr.materialButtonTonalStyle).apply {
+            setText(R.string.pick_from_image)
+        }
+        content.addView(fromImage, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        content.addView(TextView(context).apply { setText(R.string.pick_help) })
         fun slider(label: Int, max: Float): Slider {
             content.addView(TextView(context).apply { setText(label); setPadding(0, dp(12), 0, 0) })
             return Slider(context).apply {
@@ -85,6 +133,12 @@ object ColorDialog {
                 }
             }
         }
+        fun choose(chosen: Int) {
+            color = chosen
+            showColor(fromSliders = false, fromText = false)
+        }
+        for (view in swatches) view.setOnClickListener { choose(it.tag as Int) }
+        fromImage.setOnClickListener { pickFromImage(::choose) }
         showColor(fromSliders = false, fromText = false)
 
         MaterialAlertDialogBuilder(context)
