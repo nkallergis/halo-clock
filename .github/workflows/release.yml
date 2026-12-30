@@ -57,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="1.0.${{ github.run_number }}"
+          version=$(basename app/build/outputs/apk/release/halo-clock-*-release.apk | sed 's/^halo-clock-//; s/-release\.apk$//') 
           apk="halo-clock-$version.apk"
           mv "app/build/outputs/apk/release/halo-clock-$version-release.apk" "$apk"
           gh release create "v$version" "$apk" --target "$GITHUB_SHA" --title "Halo Clock $version" --generate-notes
