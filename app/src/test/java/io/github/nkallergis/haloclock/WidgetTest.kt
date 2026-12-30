@@ -31,6 +31,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -55,9 +58,14 @@ class WidgetTest {
         parcel.setDataPosition(0)
         val received = RemoteViews.CREATOR.createFromParcel(parcel)
         val px = (dp * context.resources.displayMetrics.density).toInt()
-        return received.apply(context, FrameLayout(context)).apply {
+        // On a screen, because the analog clock doesn't read the time before that.
+        val screen = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val parent = FrameLayout(screen).also(screen::setContentView)
+        return received.apply(context, parent).apply {
+            parent.addView(this)
             measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY))
             layout(0, 0, px, px)
+            clock?.let { setTime(findViewById(R.id.analog), it) }
         }
     }
 
@@ -181,6 +189,8 @@ class WidgetTest {
             battery = TextStyle(show = false, size = 7f), percentSign = false, gap = 1f, showBolt = false,
             showRing = false, remaining = 1, consumed = 2, low = 3, lowThreshold = 33, thickness = 4f, glow = 35,
             emptiesClockwise = true, startHour = 9, disc = 4, discOpacity = 77,
+            analog = true, hour = 5, minute = 6, hourSize = 14f, minuteSize = 5f, hourMarks = 4,
+            analogDate = AnalogText(true, 8f), analogBattery = AnalogText(false, 12f),
         )
         custom.save(context)
         assertEquals(custom, Style.load(context))
@@ -264,6 +274,91 @@ class WidgetTest {
         assertTrue(!Battery.read(context).fast)
     }
 
+    private val analog = Style(analog = true, hour = Color.GREEN, minute = Color.RED, disc = Color.BLACK, discOpacity = 100)
+
+    /** What analog clocks show, or null for the real time. */
+    private var clock: Clock? = null
+
+    private fun setTime(hour: Int, minute: Int) {
+        val time = LocalDateTime.of(2026, 12, 30, hour, minute)
+        clock = Clock.fixed(time.toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
+    }
+
+    /** Robolectric's own way of setting the time doesn't reach this view. */
+    private fun setTime(view: View, clock: Clock) {
+        val type = Class.forName("android.widget.AnalogClock")
+        type.getDeclaredField("mClock").apply { isAccessible = true }.set(view, clock)
+        type.getDeclaredMethod("onTimeChanged").apply { isAccessible = true }.invoke(view)
+    }
+
+    private fun draw(view: View) = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        .also { view.draw(Canvas(it)) }
+
+    @Test fun `analog circles sit on the ring at the right angles`() {
+        for (s in listOf(analog, analog.copy(glow = 100), analog.copy(thickness = 10f), analog.copy(hourSize = 18f))) {
+            for ((h, m) in listOf(10 to 10, 15 to 45, 0 to 30)) for (dp in listOf(120, 200, 330)) {
+                setTime(h, m)
+                val b = draw(inflate(s, wallpapers.getValue("night"), Battery(100, false), dp))
+                fun center(color: Int): Pair<Double, Double> {
+                    var n = 0; var sx = 0.0; var sy = 0.0
+                    for (x in 0 until b.width) for (y in 0 until b.height) if (b.getPixel(x, y) == color) { n++; sx += x + 0.5; sy += y + 0.5 }
+                    assertTrue("$h:$m at $dp dp", n > 20)
+                    return (sx / n - b.width / 2.0) to (sy / n - b.height / 2.0)
+                }
+                // The middle of the ring's line, straight up from the center at a time without circles there.
+                val overhang = maxOf(0f, maxOf(s.hourSize, s.minuteSize) * 1.16f - s.thickness) / 100
+                val margin = maxOf(0.09f * s.glow / 100, overhang / 2 / (1 + overhang))
+                val radius = b.width * ((1 - 2 * margin) * (1 - s.thickness / 100) / 2)
+                for ((color, degrees) in listOf(Color.GREEN to (h % 12 + m / 60.0) * 30, Color.RED to m * 6.0)) {
+                    val (x, y) = center(color)
+                    val a = Math.toRadians(degrees)
+                    assertEquals(radius * Math.sin(a), x, b.width * 0.006)
+                    assertEquals(-radius * Math.cos(a), y, b.width * 0.006)
+                }
+                // Nothing is cut off at the edge.
+                for (i in 0 until b.width) for ((x, y) in listOf(i to 0, i to b.width - 1, 0 to i, b.width - 1 to i)) {
+                    assertTrue(Color.alpha(b.getPixel(x, y)) < 60)
+                }
+            }
+        }
+    }
+
+    @Test fun `analog mode has its own date and percentage`() {
+        fun visible(style: Style, battery: Battery) = inflate(style, wallpapers.getValue("night"), battery).let { v ->
+            listOf(R.id.time, R.id.date, R.id.battery, R.id.bolt, R.id.battery_row, R.id.analog, R.id.ring)
+                .filter { v.findViewById<View>(it).visibility == View.VISIBLE }
+        }
+        val idle = Battery(60, false)
+        val plugged = Battery(60, true)
+        assertEquals(listOf(R.id.battery, R.id.battery_row, R.id.analog), visible(analog, idle))
+        assertEquals(listOf(R.id.time, R.id.date, R.id.battery, R.id.battery_row, R.id.ring), visible(Style(), idle))
+        val withDate = analog.withDate(analog.shown().date.copy(show = true))
+        assertTrue(R.id.date in visible(withDate, idle))
+        // The bolt replaces a hidden percentage.
+        val bare = analog.withBattery(analog.shown().battery.copy(show = false))
+        assertEquals(listOf(R.id.analog), visible(bare, idle))
+        assertEquals(listOf(R.id.bolt, R.id.battery_row, R.id.analog), visible(bare, plugged))
+        // Digital mode is untouched by any of that, but colors are shared.
+        assertEquals(Style(), withDate.copy(analog = false, analogDate = Style().analogDate, hour = null, minute = null, disc = null, discOpacity = 25))
+        assertEquals(Color.CYAN, analog.withDate(analog.shown().date.copy(color = Color.CYAN)).date.color)
+    }
+
+    @Test fun `analog screenshots`() {
+        val plain = Style(analog = true, glow = 35)
+        setTime(10, 10)
+        fun shot(name: String, w: String, s: Style, b: Battery) =
+            wallpapers.getValue(w).let { save(inflate(s, it, b), it.dominant, "analog-$name") }
+        shot("night", "night", plain, Battery(68, false))
+        shot("full", "night", plain, Battery(100, false))
+        shot("low", "night", plain, Battery(14, false))
+        shot("date", "ocean", plain.copy(analogDate = AnalogText(true, 9f)), Battery(68, true, true))
+        shot("bolt", "ocean", plain.copy(analogBattery = AnalogText(false, 15f)), Battery(68, true, true))
+        setTime(18, 33)
+        shot("overlap", "sand", plain, Battery(68, false))
+        shot("quarters", "midgreen", plain.copy(hourMarks = 4), Battery(40, false))
+        shot("noring", "red", plain.copy(showRing = false), Battery(40, false))
+    }
+
     @Test fun `hex codes`() {
         assertEquals(0xFF336699.toInt(), ColorDialog.parseHex("#336699", true))
         assertEquals(0x80336699.toInt(), ColorDialog.parseHex("80336699", true))
@@ -320,5 +415,8 @@ class WidgetTest {
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         save(activity.window.decorView, 0xFF1E6FD0.toInt(), "settings")
         assertTrue(Fonts.available().isNotEmpty())
+        Style(analog = true).save(context)
+        val other = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        save(other.window.decorView, 0xFF1E6FD0.toInt(), "settings-analog")
     }
 }

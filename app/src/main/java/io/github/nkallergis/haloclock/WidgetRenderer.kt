@@ -9,10 +9,13 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
 import android.util.TypedValue.COMPLEX_UNIT_DIP
 import android.view.View
 import android.widget.RemoteViews
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 object WidgetRenderer {
     /** Room left around the ring for the strongest glow, as a fraction of the widget's size. */
@@ -23,25 +26,36 @@ object WidgetRenderer {
     /** A bolt's height without the blank space around it in the drawable. */
     private const val BOLT_INK = 20f / 24
 
-    /** With the percentage hidden, the charging bolt sits on the ring at 12 o'clock instead. */
-    private fun boltOnRing(style: Style) = style.showBolt && !style.battery.show
+    /** In analog mode, the radius of a circle with the line around it, relative to the circle alone. */
+    private const val OUTLINE = 1.16f
 
     /**
-     * Room around the ring as a fraction of the widget's size, for the glow and for the bolt's outer
-     * half. It doesn't depend on charging, so the ring keeps its size when the phone is plugged in.
+     * With the percentage hidden, the charging bolt sits on the ring at 12 o'clock instead. Not in
+     * analog mode, where the circles would keep covering it: there it takes the percentage's place.
+     */
+    private fun boltOnRing(style: Style) = style.showBolt && !style.battery.show && !style.analog
+
+    /**
+     * Room around the ring as a fraction of the widget's size, for the glow and for the outer half
+     * of the bolt or the analog circles. It doesn't depend on charging, so the ring keeps its size when the phone is plugged in.
      */
     private fun margin(style: Style): Float {
-        if (!boltOnRing(style)) return glowMargin(style)
+        val onRing = when {
+            style.analog -> maxOf(style.hourSize, style.minuteSize) * OUTLINE
+            boltOnRing(style) -> style.battery.size * BOLT_INK
+            else -> return glowMargin(style)
+        }
         val thickness = if (style.showRing) style.thickness else 0f
-        val overhang = maxOf(0f, (style.battery.size * BOLT_INK - thickness) / 100)
+        val overhang = maxOf(0f, (onRing - thickness) / 100)
         return maxOf(glowMargin(style), overhang / 2 / (1 + overhang))
     }
 
     /** [size] is the widget's width and height in dp. */
     fun build(
-        context: Context, style: Style, palette: Palette, battery: Battery, size: Float,
+        context: Context, savedStyle: Style, palette: Palette, battery: Battery, size: Float,
         opensAlarms: Boolean = true,
     ): RemoteViews {
+        val style = savedStyle.shown()
         val views = RemoteViews(context.packageName, R.layout.widget)
         val density = context.resources.displayMetrics.density
         // The text shrinks along with the ring when something around it needs room.
@@ -68,25 +82,45 @@ object WidgetRenderer {
         text(R.id.date, style.date, palette.date)
         format(R.id.date, style.dateFormat, style.date)
 
-        visible(R.id.battery_row, style.battery.show)
+        val charging = style.showBolt && battery.charging
+        visible(R.id.battery_row, style.battery.show || (style.analog && charging))
+        visible(R.id.battery, style.battery.show)
         text(R.id.battery, style.battery, palette.battery)
         val percent = "${battery.percent}" + if (style.percentSign) "%" else ""
         views.setTextViewText(R.id.battery, Fonts.apply(percent, style.battery.font, style.battery.weight))
-        views.setViewPadding(R.id.battery_row, 0, (diameter * style.gap / 100 * density).roundToInt(), 0, 0)
+        // In analog mode, whatever is alone in the middle is exactly centered.
+        val gap = if (style.analog && !style.date.show) 0f else style.gap
+        views.setViewPadding(R.id.battery_row, 0, (diameter * gap / 100 * density).roundToInt(), 0, 0)
 
         val boltIcon = if (battery.fast) R.drawable.ic_bolt_double else R.drawable.ic_bolt
-        visible(R.id.bolt, style.showBolt && battery.charging)
+        visible(R.id.bolt, charging)
         views.setImageViewResource(R.id.bolt, boltIcon)
         views.setInt(R.id.bolt, "setColorFilter", palette.battery)
-        val bolt = diameter * style.battery.size / 100
+        // On its own in the middle, the bolt can be larger than next to the percentage.
+        val bolt = diameter * style.battery.size / 100 * if (style.battery.show) 1f else 1.5f
         views.setViewLayoutWidth(R.id.bolt, bolt, COMPLEX_UNIT_DIP)
         views.setViewLayoutHeight(R.id.bolt, bolt, COMPLEX_UNIT_DIP)
 
         val px = (size * density).roundToInt().coerceIn(1, 1000)
-        views.setImageViewBitmap(R.id.ring, ring(
+        val ring = ring(
             px, style, palette, battery.percent,
             if (boltOnRing(style) && battery.charging) context.getDrawable(boltIcon) else null,
-        ))
+        )
+        visible(R.id.ring, !style.analog)
+        visible(R.id.analog, style.analog)
+        if (style.analog) {
+            // The launcher turns the hands by itself. It shrinks large images to fit but doesn't enlarge
+            // small ones, so claim twice the size. Then the hands stay on the ring at any widget size.
+            fun icon(bitmap: Bitmap): Icon {
+                bitmap.density = context.resources.displayMetrics.densityDpi / 2
+                return Icon.createWithBitmap(bitmap)
+            }
+            views.setIcon(R.id.analog, "setDial", icon(ring))
+            views.setIcon(R.id.analog, "setHourHand", icon(hand(px, style, palette.hour, palette.outline, style.hourSize)))
+            views.setIcon(R.id.analog, "setMinuteHand", icon(hand(px, style, palette.minute, palette.outline, style.minuteSize)))
+        } else {
+            views.setImageViewBitmap(R.id.ring, ring)
+        }
 
         if (opensAlarms) views.setOnClickPendingIntent(
             R.id.root,
@@ -111,6 +145,7 @@ object WidgetRenderer {
 
         paint.color = palette.disc
         canvas.drawCircle(center, center, center - margin - stroke, paint)
+        if (style.analog) marks(canvas, size, stroke, margin, style, palette)
         if (bolt == null) {
             if (style.showRing) arcs(canvas, size, stroke, margin, glow, style, palette, percent)
             return bitmap
@@ -133,6 +168,39 @@ object WidgetRenderer {
         )
         bolt.draw(canvas)
         return bitmap
+    }
+
+    /** A "hand" for analog mode: just a circle, centered on the ring's line at 12 o'clock. */
+    fun hand(size: Int, style: Style, color: Int, outline: Int, circle: Float): Bitmap {
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val margin = size * margin(style)
+        val diameter = size - 2 * margin
+        val y = margin + if (style.showRing) diameter * style.thickness / 200 else 0f
+        val radius = diameter * circle / 200
+        paint.color = outline
+        canvas.drawCircle(size / 2f, y, radius * OUTLINE, paint)
+        paint.color = color
+        canvas.drawCircle(size / 2f, y, radius, paint)
+        return bitmap
+    }
+
+    /** Dots for the hours, just inside the path of the circles. */
+    private fun marks(canvas: Canvas, size: Int, stroke: Float, margin: Float, style: Style, palette: Palette) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = palette.marks
+        val diameter = size - 2 * margin
+        val circle = maxOf(style.hourSize, style.minuteSize) / 200
+        val distance = (diameter - stroke) / 2 - diameter * (circle + 0.035f)
+        for (i in 0 until style.hourMarks) {
+            val hour = i * 12 / style.hourMarks
+            val angle = Math.toRadians(hour * 30.0)
+            canvas.drawCircle(
+                size / 2f + distance * sin(angle).toFloat(), size / 2f - distance * cos(angle).toFloat(),
+                diameter * if (hour % 3 == 0) 0.01f else 0.006f, paint,
+            )
+        }
     }
 
     private fun arcs(

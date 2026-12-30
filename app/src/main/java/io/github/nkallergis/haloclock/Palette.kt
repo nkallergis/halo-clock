@@ -88,6 +88,8 @@ data class Palette(
     val remaining: Int, val consumed: Int, val low: Int,
     /** Includes the opacity. */
     val disc: Int,
+    /** For analog mode: the circles, the line around them and the hour marks. */
+    val hour: Int, val minute: Int, val outline: Int, val marks: Int,
 ) {
     companion object {
         /** Relative luminance above which dark text reads better than light text. */
@@ -127,6 +129,10 @@ data class Palette(
                 consumed = style.consumed ?: ColorUtils.setAlphaComponent(remaining, 0x48),
                 low = style.low ?: warning,
                 disc = disc,
+                hour = style.hour ?: strong,
+                minute = style.minute ?: remaining,
+                outline = behind,
+                marks = ColorUtils.setAlphaComponent(soft, 0xBF),
             )
         }
 

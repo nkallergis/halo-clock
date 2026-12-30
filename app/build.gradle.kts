@@ -11,9 +11,9 @@ val signing = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-// CI passes its run number, so every release gets a higher version. Local builds are 1.0.0.
+// CI passes its run number, so every release gets a higher version. 2.0 began at run 4.
 val buildNumber = providers.gradleProperty("buildNumber").getOrElse("0").toInt()
-val version = "1.0.$buildNumber"
+val version = "2.0.${maxOf(0, buildNumber - 4)}"
 base.archivesName = "halo-clock-$version"
 
 android {

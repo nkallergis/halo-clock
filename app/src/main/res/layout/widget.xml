@@ -12,6 +12,12 @@
         android:importantForAccessibility="no"
         android:scaleType="fitCenter" />
 
+    <AnalogClock
+        android:id="@+id/analog"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

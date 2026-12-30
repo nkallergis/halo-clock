@@ -25,6 +25,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -158,19 +159,31 @@ class SettingsActivity : AppCompatActivity() {
             options.addView(label(getString(R.string.add_widget_help), M.attr.textAppearanceBodySmall))
         }
 
-        header(R.string.section_time)
-        textRows(style.time, { palette().time }, 10f..40f) { change(style.copy(time = it)) }
-        switch(R.string.leading_zero, style.leadingZero) { change(style.copy(leadingZero = it)) }
+        modeSwitch()
+        if (style.analog) {
+            header(R.string.section_circles)
+            color(R.string.hour_color, style.hour, { palette().hour }) { change(style.copy(hour = it)) }
+            slider(R.string.hour_size, style.hourSize, 6f..18f, 0.5f) { change(style.copy(hourSize = it)) }
+            color(R.string.minute_color, style.minute, { palette().minute }) { change(style.copy(minute = it)) }
+            slider(R.string.minute_size, style.minuteSize, 4f..14f, 0.5f) { change(style.copy(minuteSize = it)) }
+            choice(R.string.hour_marks, listOf(0, 4, 12), style.hourMarks, {
+                getString(when (it) { 0 -> R.string.marks_none; 4 -> R.string.marks_quarters; else -> R.string.marks_all })
+            }) { change(style.copy(hourMarks = it)) }
+        } else {
+            header(R.string.section_time)
+            textRows(style.time, { palette().time }, 10f..40f) { change(style.copy(time = it)) }
+            switch(R.string.leading_zero, style.leadingZero) { change(style.copy(leadingZero = it)) }
+        }
 
         header(R.string.section_date)
-        textRows(style.date, { palette().date }, 4f..20f) { change(style.copy(date = it)) }
+        textRows(style.shown().date, { palette().date }, 4f..20f) { change(style.withDate(it)) }
         val now = Date()
         choice(
             R.string.format, Style.DATE_FORMATS, style.dateFormat, { DateFormat.format(it, now).toString() },
         ) { change(style.copy(dateFormat = it)) }
 
         header(R.string.section_battery)
-        textRows(style.battery, { palette().battery }, 4f..20f) { change(style.copy(battery = it)) }
+        textRows(style.shown().battery, { palette().battery }, 4f..20f) { change(style.withBattery(it)) }
         slider(R.string.gap_above, style.gap, 0f..20f, 0.5f) { change(style.copy(gap = it)) }
         switch(R.string.percent_sign, style.percentSign) { change(style.copy(percentSign = it)) }
         switch(R.string.show_bolt, style.showBolt) { change(style.copy(showBolt = it)) }
@@ -237,6 +250,25 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // Row builders. Each adds itself to [options].
+
+    private fun modeSwitch() {
+        val group = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        for (analog in listOf(false, true)) {
+            val button = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+                id = View.generateViewId()
+                setText(if (analog) R.string.analog else R.string.digital)
+            }
+            group.addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (style.analog == analog) group.check(button.id)
+            button.setOnClickListener {
+                if (style.analog != analog) {
+                    change(style.copy(analog = analog))
+                    rebuild()
+                }
+            }
+        }
+        options.addView(group, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 8.dp })
+    }
 
     private fun header(title: Int) {
         options.addView(label(getString(title), M.attr.textAppearanceTitleMedium).apply {

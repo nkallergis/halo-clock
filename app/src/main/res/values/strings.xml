@@ -12,6 +12,18 @@
     <string name="automatic">Automatic</string>
     <string name="from_wallpaper">Automatic, from wallpaper</string>
 
+    <string name="digital">Digital</string>
+    <string name="analog">Analog</string>
+    <string name="section_circles">Hour and minute circles</string>
+    <string name="hour_color">Hour color</string>
+    <string name="hour_size">Hour size</string>
+    <string name="minute_color">Minute color</string>
+    <string name="minute_size">Minute size</string>
+    <string name="hour_marks">Hour marks</string>
+    <string name="marks_none">None</string>
+    <string name="marks_quarters">Quarters</string>
+    <string name="marks_all">All twelve</string>
+
     <string name="section_time">Time</string>
     <string name="section_date">Date</string>
     <string name="section_battery">Battery percentage</string>

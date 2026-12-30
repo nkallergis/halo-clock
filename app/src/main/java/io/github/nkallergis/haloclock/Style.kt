@@ -12,8 +12,22 @@ data class TextStyle(
     val size: Float,
 )
 
+/** What analog mode sets separately for a line of text. The rest is shared with digital mode. */
+data class AnalogText(val show: Boolean, val size: Float)
+
 /** Everything configurable. Colors are null when automatic, lengths are a % of the ring diameter. */
 data class Style(
+    /** Shows the time as two circles orbiting on the ring instead of as digits. */
+    val analog: Boolean = false,
+    val hour: Int? = null,
+    val minute: Int? = null,
+    val hourSize: Float = 11f,
+    val minuteSize: Float = 7f,
+    /** 0, 4 or 12. */
+    val hourMarks: Int = 12,
+    val analogDate: AnalogText = AnalogText(show = false, size = 9f),
+    val analogBattery: AnalogText = AnalogText(show = true, size = 15f),
+
     val time: TextStyle = TextStyle(weight = 300, size = 29f),
     val leadingZero: Boolean = true,
 
@@ -39,6 +53,23 @@ data class Style(
     val disc: Int? = null,
     val discOpacity: Int = 25,
 ) {
+    /** This style with the text as it is in the current mode. */
+    fun shown() = if (!analog) this else copy(
+        time = time.copy(show = false),
+        date = date.copy(show = analogDate.show, size = analogDate.size),
+        battery = battery.copy(show = analogBattery.show, size = analogBattery.size),
+    )
+
+    /** Changes the date's text in the current mode. */
+    fun withDate(t: TextStyle) = if (!analog) copy(date = t) else copy(
+        date = t.copy(show = date.show, size = date.size), analogDate = AnalogText(t.show, t.size),
+    )
+
+    /** Changes the percentage's text in the current mode. */
+    fun withBattery(t: TextStyle) = if (!analog) copy(battery = t) else copy(
+        battery = t.copy(show = battery.show, size = battery.size), analogBattery = AnalogText(t.show, t.size),
+    )
+
     fun save(context: Context) = prefs(context).edit {
         clear()
         fun color(key: String, value: Int?) { if (value != null) putInt(key, value) }
@@ -49,6 +80,18 @@ data class Style(
             putInt("$key.weight", t.weight)
             putFloat("$key.size", t.size)
         }
+        fun text(key: String, t: AnalogText) {
+            putBoolean("$key.show", t.show)
+            putFloat("$key.size", t.size)
+        }
+        putBoolean("analog", analog)
+        color("hour", hour)
+        color("minute", minute)
+        putFloat("hourSize", hourSize)
+        putFloat("minuteSize", minuteSize)
+        putInt("hourMarks", hourMarks)
+        text("analogDate", analogDate)
+        text("analogBattery", analogBattery)
         text("time", time)
         text("date", date)
         text("battery", battery)
@@ -90,7 +133,17 @@ data class Style(
                 weight = p.getInt("$key.weight", t.weight),
                 size = p.getFloat("$key.size", t.size),
             )
+            fun text(key: String, t: AnalogText) =
+                AnalogText(p.getBoolean("$key.show", t.show), p.getFloat("$key.size", t.size))
             return Style(
+                analog = p.getBoolean("analog", d.analog),
+                hour = color("hour"),
+                minute = color("minute"),
+                hourSize = p.getFloat("hourSize", d.hourSize),
+                minuteSize = p.getFloat("minuteSize", d.minuteSize),
+                hourMarks = p.getInt("hourMarks", d.hourMarks),
+                analogDate = text("analogDate", d.analogDate),
+                analogBattery = text("analogBattery", d.analogBattery),
                 time = text("time", d.time),
                 leadingZero = p.getBoolean("leadingZero", d.leadingZero),
                 date = text("date", d.date),
