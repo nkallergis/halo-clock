@@ -3,9 +3,20 @@
 An Android home screen widget: 24-hour time, date and battery percentage inside a ring that empties
 as the battery drains. Colors follow the wallpaper unless you choose your own. Needs Android 12 or newer.
 
+![The widget on a home screen at 62% and at 14% battery, where the ring turns red](docs/home-screen.png)
+
+**[Download the latest APK](https://github.com/nkallergis/halo-clock/releases/latest)**, open it on the phone
+and allow installing from that source when asked.
+
+## Features
+
 - Open the app to style the widget. The preview sits on your real wallpaper. All widgets share one style.
 - Tap the widget to open your alarms.
 - The ring changes to a warning color at a battery level you choose.
+
+![Automatic colors on dark, sand and green wallpapers, and a custom style](docs/styles.png)
+
+<img src="docs/settings.png" width="320" alt="The settings screen, with a live preview above the style options">
 
 ## How it updates
 
@@ -30,12 +41,11 @@ To sign the release, create `keystore.properties` in the project root (it is ign
 
 Updates must be signed with the same key as the installed app.
 
-## Automatic releases
+## Releases
 
-`ci/release.yml` is a GitHub Actions workflow that tests, builds and signs every code change on `main`
-and publishes it as a release with an APK named after its version, such as `halo-clock-1.0.7.apk`.
-The last number is the workflow's run number. To turn it on:
+Every code change on `main` is tested, built, signed and published by
+[a GitHub Actions workflow](.github/workflows/release.yml), with an APK named after its version, such as
+`halo-clock-1.0.7.apk`. The last number is the workflow's run number.
 
-1. Under Settings > Secrets and variables > Actions, add `KEYSTORE_PASSWORD` and `KEYSTORE_BASE64`.
-   The second is the output of `base64 -w0 halo-clock-release.jks` (macOS: `base64 -i halo-clock-release.jks`).
-2. Move the file to `.github/workflows/release.yml`.
+Signing uses two repository secrets: `KEYSTORE_PASSWORD`, and `KEYSTORE_BASE64`, which is the keystore file
+encoded with `base64`.
