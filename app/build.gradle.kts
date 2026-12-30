@@ -11,6 +11,11 @@ val signing = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// CI passes its run number, so every release gets a higher version. Local builds are 1.0.0.
+val buildNumber = providers.gradleProperty("buildNumber").getOrElse("0").toInt()
+val version = "1.0.$buildNumber"
+base.archivesName = "halo-clock-$version"
+
 android {
     namespace = "io.github.nkallergis.haloclock"
     compileSdk = 36
@@ -19,8 +24,8 @@ android {
         applicationId = "io.github.nkallergis.haloclock"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = buildNumber + 1
+        versionName = version
     }
 
     signingConfigs {
