@@ -1,0 +1,48 @@
+<resources>
+    <string name="app_name">Halo Clock</string>
+    <string name="widget_description">Clock and date inside a battery ring</string>
+    <string name="charging">Charging</string>
+    <string name="no_clock_app">No clock app found</string>
+    <string name="add_widget">Add to home screen</string>
+    <string name="add_widget_help">If nothing happens, long-press an empty spot on the home screen, choose Widgets and look for Halo Clock.</string>
+    <string name="reset">Reset all styling</string>
+    <string name="reset_confirm">Go back to the default style?</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="automatic">Automatic</string>
+    <string name="from_wallpaper">Automatic, from wallpaper</string>
+
+    <string name="section_time">Time</string>
+    <string name="section_date">Date</string>
+    <string name="section_battery">Battery percentage</string>
+    <string name="section_ring">Ring</string>
+    <string name="section_background">Background</string>
+
+    <string name="show">Show</string>
+    <string name="color">Color</string>
+    <string name="font">Font</string>
+    <string name="weight">Weight</string>
+    <string name="size">Size</string>
+    <string name="leading_zero">Leading zero (09:41)</string>
+    <string name="format">Format</string>
+    <string name="percent_sign" formatted="false">% sign</string>
+    <string name="gap_above">Gap above</string>
+    <string name="show_bolt">Bolt while charging</string>
+    <string name="remaining">Remaining color</string>
+    <string name="consumed">Consumed color</string>
+    <string name="low_color">Low battery color</string>
+    <string name="low_threshold">Low battery at</string>
+    <string name="thickness">Thickness</string>
+    <string name="direction">Empties</string>
+    <string name="clockwise">Clockwise</string>
+    <string name="anticlockwise">Anticlockwise</string>
+    <string name="start_point">Starts at</string>
+    <string name="opacity">Opacity</string>
+    <string name="preview_level">Try a battery level (preview only)</string>
+
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Brightness</string>
+    <string name="hex">Hex code</string>
+    <string name="hex_error">Use RRGGBB or AARRGGBB</string>
+</resources>
