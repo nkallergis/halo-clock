@@ -6,7 +6,11 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Parcel
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.alpha
 import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private fun lab(color: Int) = DoubleArray(3).also { ColorUtils.colorToLAB(color, it) }
 
 /**
  * What we know about the wallpaper: its dominant color, its most colorful one, and its most prominent
@@ -70,11 +74,7 @@ data class Wallpaper(val dominant: Int, val accent: Int, val prominent: List<Int
             }
         }
 
-        private fun distance(a: Int, b: Int): Double {
-            val labA = DoubleArray(3).also { ColorUtils.colorToLAB(a, it) }
-            val labB = DoubleArray(3).also { ColorUtils.colorToLAB(b, it) }
-            return ColorUtils.distanceEuclidean(labA, labB)
-        }
+        private fun distance(a: Int, b: Int) = ColorUtils.distanceEuclidean(lab(a), lab(b))
 
         private fun chroma(color: Int) =
             maxOf(Color.red(color), Color.green(color), Color.blue(color)) -
@@ -85,13 +85,34 @@ data class Wallpaper(val dominant: Int, val accent: Int, val prominent: List<Int
 /** Final colors: the user's own where set, otherwise derived from the wallpaper. */
 data class Palette(
     val time: Int, val date: Int, val battery: Int,
-    val remaining: Int, val consumed: Int, val low: Int,
+    val remaining: Int, val consumed: Int, val halfway: Int, val low: Int,
     /** Includes the opacity. */
     val disc: Int,
     /** For analog mode: the circles, the line around them and the hour marks. */
     val hour: Int, val minute: Int, val outline: Int, val marks: Int,
 ) {
+    /** The color of the ring's remaining part, which changes gradually as the battery gets low. */
+    fun ring(style: Style, percent: Int): Int {
+        if (percent <= style.lowThreshold) return low
+        if (percent >= style.fadeFrom || style.lowThreshold == 0) return remaining
+        val t = (style.fadeFrom - percent).toFloat() / (style.fadeFrom - style.lowThreshold)
+        return when {
+            !style.viaHalfway -> blend(remaining, low, t)
+            t < 0.5f -> blend(remaining, halfway, t * 2)
+            else -> blend(halfway, low, t * 2 - 1)
+        }
+    }
+
     companion object {
+        /** LAB keeps the steps even and the colors in between clean, but leaves out the opacity. */
+        private fun blend(from: Int, to: Int, t: Float): Int {
+            val lab = lab(from)
+            ColorUtils.blendLAB(lab, lab(to), t.toDouble(), lab)
+            return ColorUtils.setAlphaComponent(
+                ColorUtils.LABToColor(lab[0], lab[1], lab[2]), (from.alpha + (to.alpha - from.alpha) * t).roundToInt(),
+            )
+        }
+
         /** Relative luminance above which dark text reads better than light text. */
         private const val LIGHT = 0.36
 
@@ -120,6 +141,7 @@ data class Palette(
                 ColorUtils.HSLToColor(floatArrayOf(if (reddish) 45f else 4f, 0.95f, if (light) 0.42f else 0.64f)),
                 behind, light,
             )
+            val orange = readable(ColorUtils.HSLToColor(floatArrayOf(33f, 0.8f, if (light) 0.42f else 0.54f)), behind, light)
             val remaining = style.remaining ?: accent
             return Palette(
                 time = style.time.color ?: strong,
@@ -127,6 +149,7 @@ data class Palette(
                 battery = style.battery.color ?: soft,
                 remaining = remaining,
                 consumed = style.consumed ?: ColorUtils.setAlphaComponent(remaining, 0x48),
+                halfway = style.halfway ?: orange,
                 low = style.low ?: warning,
                 disc = disc,
                 hour = style.hour ?: strong,

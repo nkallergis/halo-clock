@@ -112,12 +112,35 @@ class WidgetTest {
         }
     }
 
-    @Test fun `low color starts at the threshold`() {
-        val palette = Palette.resolve(Style(), wallpapers.getValue("ocean"))
+    @Test fun `ring changes gradually to the low color`() {
+        val w = wallpapers.getValue("ocean")
         // Just clockwise of 12 o'clock is always "remaining".
-        fun pixel(percent: Int) = WidgetRenderer.ring(400, Style(), palette, percent).getPixel(210, 5)
-        assertEquals(palette.low, pixel(20))
-        assertEquals(palette.remaining, pixel(21))
+        fun pixel(style: Style, percent: Int) =
+            WidgetRenderer.ring(400, style, Palette.resolve(style, w), percent).getPixel(210, 5)
+        val palette = Palette.resolve(Style(), w)
+        for (p in listOf(100, 41, 40)) assertEquals(palette.remaining, pixel(Style(), p))
+        assertEquals(palette.halfway, pixel(Style(), 30))
+        for (p in listOf(20, 19, 1)) assertEquals(palette.low, pixel(Style(), p))
+        // At once if both levels are the same or the wrong way round.
+        for (from in listOf(20, 5)) {
+            assertEquals(palette.remaining, pixel(Style(fadeFrom = from), 21))
+            assertEquals(palette.low, pixel(Style(fadeFrom = from), 20))
+        }
+        assertEquals(palette.remaining, pixel(Style(lowThreshold = 0), 1))
+    }
+
+    @Test fun `every step of the color change is small`() {
+        val own = Style(remaining = 0xFF217592.toInt(), low = 0xFFCC301F.toInt(), halfway = 0x80D27E13.toInt())
+        for (w in wallpapers.values) for (s in listOf(Style(), Style(viaHalfway = false), own)) {
+            val palette = Palette.resolve(s, w)
+            val colors = (100 downTo 0).map { palette.ring(s, it) }
+            for ((a, b) in colors.zipWithNext()) for (shift in listOf(0, 8, 16, 24)) {
+                val step = Math.abs((a ushr shift and 0xFF) - (b ushr shift and 0xFF))
+                assertTrue("${ColorDialog.toHex(a)} to ${ColorDialog.toHex(b)} on $w", step <= 50)
+            }
+            assertEquals(s.viaHalfway, palette.halfway in colors)
+        }
+        assertEquals(0x80, Color.alpha(Palette.resolve(own, wallpapers.getValue("night")).ring(own, 30)))
     }
 
     @Test fun `automatic colors are readable on any wallpaper`() {
@@ -129,7 +152,7 @@ class WidgetTest {
         for (w in wallpapers.values + extra) for (opacity in listOf(0, 25, 100)) {
             val p = Palette.resolve(Style(discOpacity = opacity), w)
             val behind = ColorUtils.compositeColors(p.disc, w.dominant)
-            for (c in listOf(p.time, p.remaining, p.low)) {
+            for (c in listOf(p.time, p.remaining, p.halfway, p.low)) {
                 val contrast = ColorUtils.calculateContrast(c, behind)
                 assertTrue("${ColorDialog.toHex(c)} on ${ColorDialog.toHex(behind)} is $contrast", contrast >= 2.2)
             }
@@ -187,7 +210,7 @@ class WidgetTest {
             time = TextStyle(show = false, color = 0x12345678, font = "Serif", weight = 700, size = 12.5f),
             leadingZero = false, date = TextStyle(color = -1, size = 5f), dateFormat = "EEE d/M",
             battery = TextStyle(show = false, size = 7f), percentSign = false, gap = 1f, showBolt = false,
-            showRing = false, remaining = 1, consumed = 2, low = 3, lowThreshold = 33, thickness = 4f, glow = 35,
+            showRing = false, remaining = 1, consumed = 2, low = 3, lowThreshold = 33, fadeFrom = 66, viaHalfway = false, halfway = 7, thickness = 4f, glow = 35,
             emptiesClockwise = true, startHour = 9, disc = 4, discOpacity = 77,
             analog = true, hour = 5, minute = 6, hourSize = 14f, minuteSize = 5f, hourMarks = 4,
             analogDate = AnalogText(true, 8f), analogBattery = AnalogText(false, 12f),
@@ -341,6 +364,19 @@ class WidgetTest {
         // Digital mode is untouched by any of that, but colors are shared.
         assertEquals(Style(), withDate.copy(analog = false, analogDate = Style().analogDate, hour = null, minute = null, disc = null, discOpacity = 25))
         assertEquals(Color.CYAN, analog.withDate(analog.shown().date.copy(color = Color.CYAN)).date.color)
+    }
+
+    @Test fun `color change screenshots`() {
+        setTime(10, 10)
+        val own = Style(glow = 35, remaining = 0xFF2F93B5.toInt(), low = 0xFFE0402E.toInt())
+        for (p in listOf(60, 40, 35, 30, 25, 20)) {
+            val night = wallpapers.getValue("night")
+            save(inflate(own.copy(analog = true), night, Battery(p, false)), night.dominant, "fade-own-$p")
+            for (name in listOf("ocean", "sand")) {
+                val w = wallpapers.getValue(name)
+                save(inflate(Style(), w, Battery(p, false)), w.dominant, "fade-$name-$p")
+            }
+        }
     }
 
     @Test fun `analog screenshots`() {

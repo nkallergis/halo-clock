@@ -43,7 +43,13 @@ data class Style(
     val remaining: Int? = null,
     val consumed: Int? = null,
     val low: Int? = null,
+    /** 0 means the ring never changes color. */
     val lowThreshold: Int = 20,
+    /** The level where the ring starts changing to the low color. At or below [lowThreshold], it changes at once. */
+    val fadeFrom: Int = 40,
+    /** Whether the ring passes through the [halfway] color on its way to the low one. */
+    val viaHalfway: Boolean = true,
+    val halfway: Int? = null,
     val thickness: Float = 2.5f,
     /** 0 (off) to 100. */
     val glow: Int = 0,
@@ -105,6 +111,9 @@ data class Style(
         color("consumed", consumed)
         color("low", low)
         putInt("lowThreshold", lowThreshold)
+        putInt("fadeFrom", fadeFrom)
+        putBoolean("viaHalfway", viaHalfway)
+        color("halfway", halfway)
         putFloat("thickness", thickness)
         putInt("glow", glow)
         putBoolean("emptiesClockwise", emptiesClockwise)
@@ -157,6 +166,9 @@ data class Style(
                 consumed = color("consumed"),
                 low = color("low"),
                 lowThreshold = p.getInt("lowThreshold", d.lowThreshold),
+                fadeFrom = p.getInt("fadeFrom", d.fadeFrom),
+                viaHalfway = p.getBoolean("viaHalfway", d.viaHalfway),
+                halfway = color("halfway"),
                 thickness = p.getFloat("thickness", d.thickness),
                 glow = p.getInt("glow", d.glow),
                 emptiesClockwise = p.getBoolean("emptiesClockwise", d.emptiesClockwise),

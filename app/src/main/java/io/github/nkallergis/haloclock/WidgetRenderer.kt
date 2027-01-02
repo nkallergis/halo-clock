@@ -220,7 +220,7 @@ object WidgetRenderer {
         val start = style.startHour * 30f - 90f
         val gap = 360f * (100 - percent) / 100 * if (style.emptiesClockwise) 1 else -1
         val left = 360f * percent / 100 * if (style.emptiesClockwise) -1 else 1
-        val lit = if (percent <= style.lowThreshold) palette.low else palette.remaining
+        val lit = palette.ring(style, percent)
         if (glow > 0) {
             // A blur fades out completely at about 1.7 times its radius.
             paint.maskFilter = BlurMaskFilter(glow / 1.7f, BlurMaskFilter.Blur.NORMAL)

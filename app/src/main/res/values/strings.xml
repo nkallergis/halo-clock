@@ -44,6 +44,10 @@
     <string name="consumed">Consumed color</string>
     <string name="low_color">Low battery color</string>
     <string name="low_threshold">Low battery at</string>
+    <string name="fade_from">Starts changing at</string>
+    <string name="via_halfway">Pass through a halfway color</string>
+    <string name="halfway_color">Halfway color</string>
+    <string name="orange">Automatic, orange</string>
     <string name="thickness">Thickness</string>
     <string name="glow">Glow</string>
     <string name="direction">Empties</string>

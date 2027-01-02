@@ -192,6 +192,13 @@ class SettingsActivity : AppCompatActivity() {
         switch(R.string.show, style.showRing) { change(style.copy(showRing = it)) }
         color(R.string.remaining, style.remaining, { palette().remaining }) { change(style.copy(remaining = it)) }
         color(R.string.consumed, style.consumed, { palette().consumed }) { change(style.copy(consumed = it)) }
+        slider(R.string.fade_from, style.fadeFrom.toFloat(), 0f..100f, 1f) {
+            change(style.copy(fadeFrom = it.roundToInt()))
+        }
+        switch(R.string.via_halfway, style.viaHalfway) { change(style.copy(viaHalfway = it)); rebuild() }
+        if (style.viaHalfway) color(R.string.halfway_color, style.halfway, { palette().halfway }, auto = R.string.orange) {
+            change(style.copy(halfway = it))
+        }
         color(R.string.low_color, style.low, { palette().low }) { change(style.copy(low = it)) }
         slider(R.string.low_threshold, style.lowThreshold.toFloat(), 0f..50f, 1f) {
             change(style.copy(lowThreshold = it.roundToInt()))
@@ -325,10 +332,13 @@ class SettingsActivity : AppCompatActivity() {
         })
     }
 
-    private fun color(title: Int, value: Int?, shown: () -> Int, alpha: Boolean = true, set: (Int?) -> Unit) {
+    private fun color(
+        title: Int, value: Int?, shown: () -> Int, alpha: Boolean = true, auto: Int = R.string.from_wallpaper,
+        set: (Int?) -> Unit,
+    ) {
         val end = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val text = if (value == null) getString(R.string.from_wallpaper) else ColorDialog.toHex(value)
+            val text = if (value == null) getString(auto) else ColorDialog.toHex(value)
             addView(label(text, M.attr.textAppearanceBodyMedium))
             addView(View(context).apply {
                 background = GradientDrawable().apply {

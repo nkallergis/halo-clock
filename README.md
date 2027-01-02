@@ -19,13 +19,16 @@ and allow installing from that source when asked.
   the ring at 12 o'clock if you hide the percentage (in the middle in analog mode).
 - Tap the widget to open your alarms.
 - Give the ring a glow, from none to strong.
-- The ring changes to a warning color at a battery level you choose.
+- As the battery gets low, the ring gradually changes to a warning color: from 40%, through orange, to red at
+  20%. You choose both levels and every color, or set the two levels to the same value for a sudden change.
 
 <img src="docs/analog.png" width="320" alt="Analog mode at 10:10, with a large hour circle and a small minute circle on the ring">
 
 ![Automatic colors on dark, sand and green wallpapers, and a custom style](docs/styles.png)
 
 <img src="docs/settings.png" width="320" alt="The settings screen, with a live preview above the style options">
+
+![The ring at 60, 35, 30, 25 and 20% battery, changing from blue through orange to red](docs/gradual.png)
 
 <img src="docs/glow.png" width="320" alt="The widget with a glowing ring">
 
